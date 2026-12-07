@@ -1,0 +1,112 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Користувач — власник особистого кабінету, автор страв і рецептів
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  /// scrypt-хеш пароля у форматі "salt:hash" (сам пароль не зберігається)
+  passwordHash String
+  bio          String?
+  createdAt    DateTime @default(now())
+
+  recipes  Recipe[]
+  dishes   Dish[]
+  sessions Session[]
+}
+
+/// Сесія входу; id = sha256 від токена з httpOnly-cookie
+model Session {
+  id        String   @id
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Страва — напр. "Борщ"; одна страва може мати кілька рецептів
+model Dish {
+  id          Int          @id @default(autoincrement())
+  name        String       @unique
+  description String?
+  category    DishCategory @default(MAIN)
+  createdAt   DateTime     @default(now())
+
+  ownerId Int
+  owner   User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  recipes Recipe[]
+
+  @@index([ownerId])
+}
+
+enum DishCategory {
+  SOUP
+  MAIN
+  SALAD
+  DESSERT
+  BAKERY
+  DRINK
+  SNACK
+}
+
+/// Інгредієнт — напр. "Буряк"
+model Ingredient {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  unit      String   @default("г")
+  createdAt DateTime @default(now())
+
+  recipes RecipeIngredient[]
+}
+
+/// Рецепт — конкретний спосіб приготування страви від користувача
+model Recipe {
+  id           Int        @id @default(autoincrement())
+  title        String
+  description  String?
+  instructions String
+  prepMinutes  Int        @default(30)
+  servings     Int        @default(2)
+  difficulty   Difficulty @default(MEDIUM)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  dishId   Int
+  dish     Dish @relation(fields: [dishId], references: [id], onDelete: Cascade)
+  authorId Int
+  author   User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  ingredients RecipeIngredient[]
+
+  @@index([dishId])
+  @@index([authorId])
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+/// Зв'язок рецепт ↔ інгредієнт з кількістю
+model RecipeIngredient {
+  recipeId     Int
+  recipe       Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  ingredientId Int
+  ingredient   Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  quantity     Float
+  note         String?
+
+  @@id([recipeId, ingredientId])
+  @@index([ingredientId])
+}
